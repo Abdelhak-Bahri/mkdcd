@@ -1,0 +1,39 @@
+{
+  "name": "mkdcd",
+  "version": "0.1.0",
+  "description": "Tiny mkdir + cd shortcut: make a directory (recursively) and cd into it.",
+  "bin": {
+    "mkdcd": "bin/mkdcd"
+  },
+  "files": [
+    "bin/mkdcd",
+    "mkdcd.sh",
+    "mkdcd.fish",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "sh test/test.sh",
+    "postinstall": "node -e \"console.log('\\nmkdcd installed. Enable the cd part by adding to your shell rc:\\n  bash: eval \\\"$(mkdcd init bash)\\\"\\n  zsh:  eval \\\"$(mkdcd init zsh)\\\"\\n  fish: mkdcd init fish | source\\n')\" || true"
+  },
+  "keywords": [
+    "mkdir",
+    "cd",
+    "cli",
+    "shell",
+    "productivity",
+    "terminal"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "engines": {
+    "node": ">=12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Abdelhak-Bahri/mkdcd.git"
+  },
+  "license": "MIT"
+}

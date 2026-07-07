@@ -1,0 +1,8 @@
+# build artifacts
+*.deb
+*.rpm
+dist/
+node_modules/
+
+# os cruft
+.DS_Store

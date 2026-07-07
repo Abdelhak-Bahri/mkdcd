@@ -1,0 +1,208 @@
+#!/bin/sh
+# mkdcd - make a directory (recursively) and print where to cd into it.
+#
+# A plain program cannot change its parent shell's working directory, so the
+# "cd" half lives in a tiny shell function (see `mkdcd init`). This core script
+# does the mkdir and prints the target directory on stdout. All human-facing
+# messages go to stderr, so stdout stays clean and evalable.
+#
+# Exit status:
+#   0  ok (target path printed to stdout)
+#   1  usage / argument error
+#   2  filesystem error (mkdir failed)
+
+set -eu
+
+VERSION="0.1.0"
+PROG="mkdcd"
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+err() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+
+usage() {
+	cat >&2 <<EOF
+$PROG $VERSION - mkdir + cd in one step
+
+USAGE
+    mkdcd [OPTIONS] <dir>
+    mkdcd init <bash|zsh|fish|posix>
+
+OPTIONS
+    -l, --leaf       cd into the deepest created directory (default)
+    -r, --root       cd into the shallowest newly-created directory
+    -q, --quiet      suppress the "created" message
+    -h, --help       show this help and exit
+    -v, --version    show version and exit
+
+BEHAVIOR
+    Creates <dir> and every missing parent (like 'mkdir -p'), then prints the
+    directory to cd into. With --leaf (default) that is the full path you asked
+    for; with --root it is the topmost directory this command actually created.
+
+EXAMPLES
+    mkdcd project              # create ./project, cd into it
+    mkdcd a/b/c                # create a/b/c, cd into a/b/c
+    mkdcd -r a/b/c             # create a/b/c, cd into 'a' (the new root)
+    mkdcd "log $(date +%F)"    # spaces are fine when quoted
+
+SHELL INTEGRATION (enables the cd part)
+    bash / zsh:   eval "\$(mkdcd init bash)"   # add to ~/.bashrc or ~/.zshrc
+    fish:         mkdcd init fish | source     # add to ~/.config/fish/config.fish
+
+Without shell integration, mkdcd still creates the directory and prints its
+path, but your shell will not move into it.
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# init: emit the shell function that captures the printed path and cd's into it
+# ---------------------------------------------------------------------------
+
+emit_init() {
+	shell="${1:-}"
+	case "$shell" in
+		bash | zsh | posix | sh | "")
+			cat <<'EOF'
+mkdcd() {
+	case "${1:-}" in
+		init | -h | --help | -v | --version)
+			command mkdcd "$@"
+			return $?
+			;;
+	esac
+	__mkdcd_dir=$(command mkdcd "$@") || return $?
+	[ -n "$__mkdcd_dir" ] && cd -- "$__mkdcd_dir"
+}
+EOF
+			;;
+		fish)
+			cat <<'EOF'
+function mkdcd
+	switch "$argv[1]"
+		case init -h --help -v --version
+			command mkdcd $argv
+			return $status
+	end
+	set -l __mkdcd_dir (command mkdcd $argv)
+	or return $status
+	test -n "$__mkdcd_dir"; and cd "$__mkdcd_dir"
+end
+EOF
+			;;
+		*)
+			err "unknown shell '$shell' (expected: bash, zsh, fish, posix)"
+			return 1
+			;;
+	esac
+}
+
+# ---------------------------------------------------------------------------
+# argument parsing
+# ---------------------------------------------------------------------------
+
+mode="leaf"
+quiet=0
+target=""
+
+# handle the `init` subcommand before generic option parsing
+if [ "${1:-}" = "init" ]; then
+	shift
+	emit_init "${1:-}"
+	exit $?
+fi
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-l | --leaf) mode="leaf" ;;
+		-r | --root) mode="root" ;;
+		-q | --quiet) quiet=1 ;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		-v | --version)
+			printf '%s %s\n' "$PROG" "$VERSION"
+			exit 0
+			;;
+		--)
+			shift
+			break
+			;;
+		-*)
+			err "unknown option '$1' (try 'mkdcd --help')"
+			exit 1
+			;;
+		*) break ;;
+	esac
+	shift
+done
+
+# first non-option (or first after --) is the target
+if [ $# -gt 0 ]; then
+	target="$1"
+	shift
+fi
+
+if [ -z "$target" ]; then
+	err "missing directory argument (try 'mkdcd --help')"
+	exit 1
+fi
+
+if [ $# -gt 0 ]; then
+	err "too many arguments; mkdcd takes a single directory"
+	exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# find the shallowest component that does not yet exist (for --root mode)
+# ---------------------------------------------------------------------------
+
+# Walk the path top-down; the first missing component is the "new root".
+root_created=""
+if [ "$mode" = "root" ]; then
+	case "$target" in
+		/*) prefix="/" rest="${target#/}" ;;
+		*) prefix="" rest="$target" ;;
+	esac
+	accum="$prefix"
+	# split on '/'
+	oldIFS="$IFS"
+	IFS="/"
+	for part in $rest; do
+		[ -z "$part" ] && continue
+		if [ -z "$accum" ] || [ "$accum" = "/" ]; then
+			accum="${accum}${part}"
+		else
+			accum="${accum}/${part}"
+		fi
+		if [ ! -d "$accum" ]; then
+			root_created="$accum"
+			break
+		fi
+	done
+	IFS="$oldIFS"
+fi
+
+# ---------------------------------------------------------------------------
+# create and report
+# ---------------------------------------------------------------------------
+
+if ! mkdir -p -- "$target"; then
+	err "failed to create '$target'"
+	exit 2
+fi
+
+# choose where to cd
+if [ "$mode" = "root" ] && [ -n "$root_created" ]; then
+	dest="$root_created"
+else
+	dest="$target"
+fi
+
+[ "$quiet" -eq 1 ] || err "created $target"
+
+# stdout: just the path to cd into
+printf '%s\n' "$dest"

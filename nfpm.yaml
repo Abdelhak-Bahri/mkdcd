@@ -1,0 +1,33 @@
+# nfpm config — build .deb / .rpm from the script.
+#   nfpm package -f nfpm.yaml -p deb
+#   nfpm package -f nfpm.yaml -p rpm
+# https://nfpm.goreleaser.com/
+
+name: mkdcd
+arch: all
+platform: linux
+version: "v0.1.0"
+section: utils
+priority: optional
+maintainer: "mkdcd contributors <noreply@example.com>"
+description: |
+  Tiny mkdir + cd shortcut.
+  Create a directory (recursively) and cd into it in one command.
+  Enable the cd part with: eval "$(mkdcd init bash)"
+vendor: "mkdcd"
+homepage: "https://github.com/Abdelhak-Bahri/mkdcd"
+license: "MIT"
+
+contents:
+  - src: ./bin/mkdcd
+    dst: /usr/bin/mkdcd
+    file_info:
+      mode: 0755
+  - src: ./mkdcd.sh
+    dst: /usr/share/mkdcd/mkdcd.sh
+  - src: ./mkdcd.fish
+    dst: /usr/share/mkdcd/mkdcd.fish
+  - src: ./README.md
+    dst: /usr/share/doc/mkdcd/README.md
+  - src: ./LICENSE
+    dst: /usr/share/doc/mkdcd/LICENSE
